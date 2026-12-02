@@ -1,0 +1,37 @@
+sock68 - socket library for c68 and uqlx IPDEV.
+
+#  This file is part of the freely distributable socket c68 library
+#  for uqlx IPDEV
+#
+#  It may be distributed under the same terms as c68
+# 
+#  Author:
+#     Jonathan Hudson     <jrhudson@bigfoot.com>
+
+Notes:
+
+1. You need to check that the constant definitions in the include
+   directory are valid for your __Host__ system. Recompile the library
+   once you've done this.
+
+2. Then recompile any applications (RLL would be really handy here).
+
+3. the fcntl fucntion is mapped onto sock_fnctl() to avoid confusing
+   c68 libc.
+
+4. Versions of read(2), write(2) and close(2) are provided that will
+   work with sockets.
+
+5. The iptraps.h file should be a sym link to the version used to
+   compile uqlx.
+
+6. The test directory has some simple test programs; they should
+   compile for Unix or QDOS. lynx is a somewhat less simple test
+   program.
+
+Enjoy.
+
+v0.02	23/06/98
+v1.00
+v1.01   29/07/98	Added AF_UNIX domain sockets (requires uqlx of
+			similar vintage)

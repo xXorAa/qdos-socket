@@ -1,0 +1,895 @@
+QLIP - A tcp/ip driver for uqlx
+-------------------------------
+
+Introduction
+------------
+
+QLIP provides new devices for QDOS/uqlx
+
+	tcp_	An AF_INET stream socket device
+	udp_	An AF_INET datagram socket device
+	uxs_	An AF_UNIX stream socket device
+	uxd_	An AF_UNIX stream datagram device
+	sck_	A generic socket device used for accept(2) and simple
+		entry to the driver.
+
+The tcp_ and udp_ devices may be used from BASIC, assembler or 'C' (or
+any other compiled language). The AF_UNIX devices are not currently
+available to BASIC.
+
+Full socket library functionality is provided via the driver for
+languages that give access to trap #2 and trap #3 functionality. A
+more limited access is provided though standard QDOS I/O facilities,
+allowing BASIC programmers to write simple programs that access ASCII
+data (usually CR or LF terminated) via TCP devices using PRINT and
+INPUT.
+
+For 'C' programmers, a BSD sockets compatible 'socket library' is
+provided. Using this library, it should be possible to port almost all
+Unix IP programs to QDOS without having to change the networking code.
+
+The trap #3 interface is designed to support a 'C' BSD style sockets
+library; to this end it assumes the socket library as the superior
+standard and passes data in the format that such a library would
+expect, for example, strings as NUL terminated and data structures as
+defined by traditional TCP/IP header files.
+
+This document assumes that the reader is familiar with socket
+programming and the terminology used in typical Unix socket library
+man pages.
+
+It is recommended that this document be read in conjunction with
+either your Unix man pages, a book on socket programming or the GNU
+libc 'sockets' info text and the uqlx QLip.[ch] files. 
+
+A copy of the Linux 'man' pages is supplied as 'manpages.txt'.
+
+Using the devices
+-----------------
+
+sck_
+
+The sck_ device is used internally by the c68 socket library to
+provide an anonymous file descriptor for accept(2). The device is also
+used as a quick route into the driver for 'netdb' applications.
+
+The device is used as:
+
+	C:   io_open("sck_", sock);
+
+	ASM: (trap #2, D0 = #1, A0 = QDOS string, D3 = channel ID)
+
+	where sock is:
+
+	-  the channel ID of the (master) listening socket.
+	-  0 for a simple access to the driver. 
+
+sck_ may also be used to provide an entry to the driver without
+opening any real (host) socket as a way into the netdb functions, with
+D3 = 0.  This technique is used extensively by the c68 socket library.
+
+tcp_
+
+The tcp_ device is used for stream socket connections. The device name
+may be anonymous "tcp_" (i.e. a socket(2) call), where the socket
+address will be provided by a bind(2) or connect(2), or the address
+may be defined as part of the device name. 
+
+	Anonymous:
+	==========
+
+	C: io_open("tcp_", 0);
+
+	ASM: (trap #2, D0 = #1, A0 = QDOS string, D3 = 0)
+
+	A type of 0 denotes an anonymous connection (socket(2)).
+
+
+	Addressed:
+	==========
+
+	C: io_open("tcp_host:port", type);
+
+	ASM: (trap #2, D0 = #1, A0 = QDOS string, D3 = type)
+
+	where type:
+
+	1  = connect
+	2} 
+	3} = bind
+
+
+	BASIC
+
+	ch = FOP_IN "tcp_host:port"	(connect)
+	ch = FOP_NEW "tcp_host:port"    (bind)	
+
+Where an 'addressed socket' is specified, then both the host and port
+may be either numeric or symbolic.
+
+For example, on my private network, the host 'tigger' (tigger.dld.org)
+has a dotted IP address of 192.168.1.3.
+
+Then the following are synonomous:
+
+	"tcp_192.168.1.3:13"
+	"tcp_tigger:daytime"
+	"tcp_tigger.dld.org:13"
+	"tcp_192.168.1.3:daytime"
+
+udp_
+
+UDP sockets follow the same rules as above, however it is not
+currently possible to use UDP sockets from BASIC.
+
+Valid udp_ device names might be:
+
+	"udp_"
+	"udp_192.168.1.3:13"
+	"udp_tigger:daytime"
+	"udp_tigger.dld.org:13"
+	"udp_192.168.1.3:daytime"
+
+
+uxs_ and uxd_ devices can be accessed via the c68 socket library. Note
+that the socket path must be in Unix nomenclature. Alternatively, with
+io.open "uxs_", d3 = 0 and IP.BIND/IP.CONNECT as required, with the
+struct sockaddr cast to a suitable struct sockaddr_un.
+
+
+Trap Definitions
+----------------
+
+The trap #2 definitions use the standard QDOS d0 values. trap #3
+don't, in the main. The symbolic values for non-standard trap #3 are
+given in the uqlx source file "iptraps.h". These symbolic values are
+used below.
+
+
+trap #2
+=======
+
+io.open, d0 = 1
+
+	A0 = QDOS string, device name
+	D1 = job ID
+	D3 = open type
+
+		0 = anonymous
+		1 = connect
+		2 or 3 = bind
+		Channel ID for accept(), with device name = "sck_"
+
+	Note that is the device name is anonymous ("dev_"), then d3 is
+	ignored.
+
+	Output values as standard
+
+
+io.close d0 = 2
+
+	A0 = channel ID
+
+trap #3
+
+The drivers support the following QDOS standard traps:
+
+	io.pend		(d0 = 0)
+	io.fbyte	(d0 = 1)
+	io.fline	(d0 = 2)
+	io.fstrg	(d0 = 3)
+	io.sbyte	(d0 = 5)
+	io.sstrg	(d0 = 7)
+
+Register usage is standard for these traps.
+
+The following non-standard trap #3 functions are provided:
+
+IP_LISTEN 
+
+Provides listen(2) functionality.
+
+	Input
+
+	D0 = IP_LISTEN
+	D1 = (int) backlog
+	D3 = (short) timeout (should be -1)
+	A0 = (chanid_t) channel ID
+
+	Output
+
+	D0 = result (0 if OK)
+
+IP_SEND
+
+Provides send(2) functionality
+
+	Input
+
+	D0 = IP_SEND;
+	D1 = (uint) flag;
+	D2 = (int) buffer size;
+	D3 = (short) timeout (should be -1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (void *) buffer address
+
+	Output
+
+	D0 = result
+	D1 = (int) bytes written
+
+	A1 = buffer address + bytes written
+
+IP_SENDTO
+
+Provides sendto(2) functionality
+
+	Input
+
+	D0 = IP_SENDTO;
+	D1 = (uint) flag;
+	D2 = (int) buffer size;
+	D3 = (short) timeout (should be -1)
+
+	A0 = (chanid_t) channel ID
+	A1 = void *) buffer address
+	A2 = parameter block (2 long words)
+		params[0] = (struct sockaddr*) to
+		params[1] = (int) tolen;
+    
+
+	Output
+
+	D0 = result
+		+ve => number of bytes sent
+		-ve => error code
+
+
+IP_RECV
+
+Provides recv(2) functionality
+
+	Input
+
+	D0 = IP_RECV
+	D1 = (uint) flag
+	D2 = (int) buffer size
+	D3 = (short) timeout (should be -1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (void *) buffer address
+
+	Output
+
+	D0 = result code
+	D1 = bytes written
+
+IP_RECVFM
+
+Provides recvfrom(2) functionality
+
+	D0 = IP_RECVFM
+	D1 = (uint) flag
+	D2 = (int) buffer size
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (void *) buffer address
+	A2 = parameter block (2 long words)
+		params[0] = (struct sockaddr*) from
+		params[1] = (int) fromlen;
+    
+	Output
+
+	D0 = result
+		+ve => number of bytes sent
+		-ve => error code
+	D1 = size of returned struct sockaddr
+
+IP_GETOPT
+
+Provides (some) getsockopt functionality
+
+	Input
+
+	D0 = IP_GETOPT
+	D1 = (int) optlen 
+	D2 = (int) level
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (void *) optval address
+	A2 = (int) optname
+
+	Output
+	
+	D0 = result
+	D1 = optlen
+
+IP_SETOPT
+
+Provides (some) setsockopt functionality
+
+	Input
+
+	D0 = IP_SETOPT
+	D1 = (int) optlen 
+	D2 = (int) level
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (void *) optval address
+	A2 = (int) optname
+
+	Output
+	
+	D0 = result
+
+IP_SHUTDWN
+
+Provides shutdown(2) functionality
+
+	Input
+
+	D0 = IP_SHUTDWN
+	D1 = (int) how
+	D3 = (short) timeout (-1);
+    
+	A0 = (chanid_t) Channel ID
+
+	Output
+	
+	D0 = result
+
+IP_BIND
+
+Provides bind(2) functionality
+
+	Input
+
+	D0 = IP_BIND
+	D1 = (int) namelen
+	D3 = (short) timeout (-1)
+    
+	A0 = (chanid_t) Channel ID
+	A2 = (struct  sockaddr  *) name;
+
+	Output
+
+	D0 = result
+
+IP_CONNECT
+
+Provides connect(2) functionality
+
+	Input
+
+	D0 = IP_CONNECT
+	D1 = (int) namelen
+	D3 = (short) timeout (-1)
+    
+	A0 = (chanid_t) Channel ID
+	A2 = (struct  sockaddr  *) name;
+
+	Output
+
+	D0 = result
+
+IP_FCNTL
+
+Provides fcntl(2) funcionality for IPDEV sockets only.
+
+	Input
+	
+	D0 = IP_FCNTL
+	D1 = (int) cmd;
+	D2 = (int) arg;
+	D3 = (short) timeout -1;
+
+	A0 = (chanid_t) channel ID
+
+	Output
+
+	D0 = result
+
+IP_GETHOSTNAME
+
+Provides gethostname(2) functionality
+
+	Input
+
+	D0 = IP_GETHOSTNAME;
+	D2 = (int) namebufferlen
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t) channel ID
+	A1 = (char *)namebuffer;
+
+	Output
+
+	D0 = result
+
+
+IP_GETSOCKNAME
+
+Provides getsockname(2) functionality
+
+
+	Input
+
+	D0 = IP_GETSOCKNAME
+	D2 = (int) namelen
+	D3 = (short) timeout (-1);
+
+	A0 = (chanid_t) channel ID
+	A1 = (struct sockaddr *) name
+
+	Output
+
+	D0 = result
+	D1 = namelen
+
+
+IP_GETPEERNAME
+
+Provides getpeername(2) functionality
+
+	Input
+
+	D0 = IP_GETPEERNAME
+	D2 = (int) addrlen
+	D3 = (short) timeout (-1);
+
+	A0 = (chanid_t) channel ID
+	A1 = (struct sockaddr *) addr
+
+	Output
+
+	D0 = result
+	D1 = addrlen
+
+IP_GETHOSTBYNAME
+
+Provides gethostbyname(2) functionality
+
+	Input
+
+	D0 = IP_GETHOSTBYNAME
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t *) channel ID
+        A1 = (char *) name			// NUL terminated
+        A2 = (struct hostent *)hostent buffer	// minimum of 500 bytes
+
+The buffer pointed to by A2 must be at large enough to hold the
+largest struct hostent returned.
+
+	D0 = result
+
+IP_GETHOSTBYADDR
+
+Provides gethostbyaddr(2) functionality
+
+	Input
+
+	D0 = IP_GETHOSTBYNAME
+        D1 = (int) addrlen;
+        D2 = (int) type;
+	D3 = (short) timeout (-1)
+
+	A0 = (chanid_t *) channel ID
+        A1 = (char *) addr
+        A2 = (struct hostent *)hostent buffer	// minimum of 500 bytes
+
+The buffer pointed to by A2 must be at large enough to hold the
+largest struct hostent returned.
+
+	D0 = result
+
+
+IP_SETHOSTENT      
+IP_SETSERVENT      
+IP_SETNETENT        
+IP_SETPROTOENT      
+
+Provides set*ent(2) functionality
+
+	Input
+
+	D0 = IP_SET*ENT
+        D1 = (int) stayopen;
+	D3 = (short) timeout (-1)
+	A0 = (chanid_t *) channel ID
+
+	Output
+
+	D0 = result
+
+IP_ENDHOSTENT     
+IP_ENDSERVENT       
+IP_ENDNETENT        
+IP_ENDPROTOENT      
+
+Provides end*ent(2) functionality
+
+	Input
+
+	D0 = IP_END*ENT
+	D3 = (short) timeout (-1)
+	A0 = (chanid_t *) channel ID
+
+	Output
+
+	D0 = result
+
+IP_GETSERVBYNAME    
+IP_GETSERVBYPORT    
+IP_GETSERVENT       
+
+Provides get*ent(2) functionality
+
+	Input
+
+	D0 = IP_GET*ENT
+	D3 = (short) timeout (-1)
+	A0 = (chanid_t *) channel ID
+	A2 = (void *) buffer		// cast as necessary
+
+	Output
+
+	D0 = result
+
+IP_GETNETBYNAME
+ 
+Provides getnetbyname(2) functionality
+
+	Input
+
+	D0 = IP_GETNETBYNAME
+	D3 = (short) timeout (-1)
+        A0 = (chanid_t)channel ID
+        A1 = (char *)name
+	A2 = (struct netent *)netent buffer
+
+	Output
+
+	D0 = result
+ 
+IP_GETNETBYADDR     
+
+Provides getnetbyname(2) functionality
+
+	Input
+
+        D0 = IP_GETNETBYADDR;
+        A0 = (chanid_t) channel ID
+        A2 = (struct netent *)netent buffer
+        D1 = (uint) net
+        D2 = (int) type
+        D3 = (short) timeout (-1)
+
+	Output
+
+	D0 = result
+
+IP_GETPROTOBYNAME
+
+Provides getprotobyname(2) functionality
+
+	Input
+
+	D0 = IP_GETPROTOBYNAME;
+        D3 = (short) timeout (-1)
+        A0 = (chanid_t) channel ID
+        A1 = (char *)name;
+        A2 = (struct protoent *)protoent buffer
+
+	Output
+
+	D0 = result
+
+IP_GETPROTOBYNUMBER 
+
+Provides getprotobynumber(2) functionality
+
+	Input
+
+	D0 = IP_GETPROTOBYNUMBER;
+	D1 = (int) proto number
+        D3 = (short) timeout (-1)
+        A0 = (chanid_t) channel ID
+        A2 = (struct protoent *)protoent buffer
+
+	Output
+
+	D0 = result
+
+IP_INET_ATON        
+
+Provides inet_aton(2) functionality
+
+	Input
+
+        D0 = IP_INET_ATON;
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (char *) name
+        A2 = ( struct in_addr *)inaddr buffer            
+
+	Output
+
+	D0 = result
+
+IP_INET_ADDR        
+
+Provides inet_addr(2) functionality
+
+	Input
+
+        D0 = IP_INET_ADDR
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (char *) name
+
+	Output
+
+	D0 = result
+
+
+IP_INET_NETWORK     
+
+Provides inet_network(2) functionality
+
+	Input
+
+        D0 = IP_INET_NETWORK
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (char *) name
+
+	Output
+
+	D0 = result
+
+
+IP_INET_NTOA        
+
+Provides (2) functionality
+
+	Input
+
+	D0 = IP_INET_NTOA
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (struct in_addr *) net address buffer
+        A2 = (char *) result buffer            
+
+	Output
+
+	D0 = result
+
+
+IP_INET_MAKEADDR    
+
+Provides (2) functionality
+
+	Input
+
+        D0 = IP_INET_MAKEADDR
+        D1 = (int) network number
+        D2 = (int) host address
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A2 = (struct in_addr *) result buffer            
+
+	Output
+
+	D0 = result
+
+
+IP_INET_LNAOF       
+
+Provides inet_lnaof (2) functionality
+
+	Input
+
+        D0 = IP_INET_LNAOF;
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (struct in_addr *) net address buffer            
+
+	Output
+
+	D0 = result
+
+
+IP_INET_NETOF       
+
+Provides inet_netof(2) functionality
+
+	Input
+
+        D0 = IP_INET_NETOF;
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = (struct in_addr *) net address buffer            
+
+	Output
+
+	D0 = result
+
+IP_IOCTL            
+
+Provides ioctl(2) functionality
+
+	Input
+
+	D0 = IP_IOCTL
+	D1 = request
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+	A1 = (char *) argp
+
+	Output
+
+	D0 = result
+
+IP_GETDOMAIN        
+
+Provides getdomainname(2) functionality
+
+	Input
+
+        D0 = IP_GETDOMAIN;
+        D2 = len;
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+        A1 = name;
+
+	Output
+
+	D0 = result
+
+IP_H_ERRNO        
+
+Provides h_errno (2) functionality
+
+	Input	
+	
+	D0 = IP_H_ERRNO
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+
+	Output
+	
+	D0 = result
+	D1 = h_errno
+
+
+IP_H_STRERROR	
+
+Provides special functionality to return the text for h_errno
+
+	Input
+
+        D0 = IP_H_STRERROR
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+	A1 = buffer for text
+
+	Output
+
+	D0 = result
+
+
+IP_ERRNO
+
+Returns the last errno from the host socket function. 
+
+	Input
+
+        D0 = IP_ERRNO
+        D3 = (short) timeout (-1)
+	A0 = (chanid_t) channel ID
+
+	Output
+
+	D1 = last errno
+	D0 = result (most likely 0)
+	
+
+C68 Socket Library
+==================
+
+The c68 socket library (libsocket.a) provides the following functions:
+
+  int socket(int domain, int type, int protocol);
+  int bind(int s, const struct sockaddr *name, int namelen);
+  int listen(int s, int backlog);
+  int accept(int s, struct sockaddr *addr, int *addrlen);
+  int connect(int s, const struct sockaddr *name, int namelen);
+  int sendto(int s, const void *msg, int len, unsigned int flags, 
+  	    struct sockaddr *to, int tolen);
+  int send(int s, const void *msg, int len, unsigned int flags);
+  int recvfrom(int s, void *buf, int len, unsigned int flags, 
+  	      struct sockaddr *from, int *fromlen);
+  int recv(int s, void *buf, int len, unsigned int flags);
+  int shutdown(int s, int how);
+  int setsockopt(int s, int level, int optname, void *optval, int optlen);
+  int getsockopt(int s, int level, int optname, void *optval, int *optlen);
+  int getsockname(int s, struct sockaddr *name, int *namelen);
+  int getpeername(int s, struct sockaddr *name, int *namelen);
+  
+  u_long inet_addr(const char *);
+  u_long inet_network(const char *);
+  
+  struct hostent  *gethostbyname(const char *name);
+  struct hostent  *gethostbyaddr(const char *addr, int len, int type);
+  struct netent   *getnetbyname(const char *name);
+  struct netent   *getnetbyaddr(int net, int type);
+  struct servent  *getservbyname(const char *name, const char *proto);
+  struct servent  *getservbyport(int port, const char *proto);
+  struct protoent *getprotobyname(const char *name);
+  struct protoent *getprotobynumber(int proto);
+  
+  void sethostent(int stayopen);
+  void endhostent(void);
+  void setprotoent(int stayopen);
+  void endprotoent(void);
+  void setnetent(int stayopen);
+  void endnetent(void);
+  void setservent(int stayopen);
+  void endservent(void);
+  
+  struct netent   *getnetent(void);
+  struct protoent *getprotoent(void);
+  struct servent  *getservent(void);
+  
+  void herror(const char *);
+  
+  char *inet_ntoa(struct in_addr);
+  struct in_addr inet_makeaddr(int , int);
+  unsigned long inet_lnaof(struct in_addr);
+  unsigned long inet_netof(struct in_addr);
+  int inet_aton(const char *cp, struct in_addr *inp);
+  
+  int gethostname(char *name, size_t len);
+  int ioctl(int,int,void *);
+  
+The following system header files are supplied:
+  
+	include/
+	|-- arpa/
+	|   |-- ftp.h
+	|   |-- inet.h
+	|   `-- telnet.h
+	|-- netdb.h
+	|-- netinet/
+	|   |-- in.h
+	|   |-- in_systm.h
+	|   |-- ip.h
+	|   |-- ip_icmp.h
+	|   |-- ip_var.h
+	|   |-- tcp.h
+	|   `-- udp.h
+	|-- sockaddrcom.h
+	|-- sys/
+	|   |-- bsdtypes.h
+	|   |-- file.h 
+	|   |-- ioctl.h
+	|   |-- param.h
+	|   |-- select.h
+	|   |-- socket.h 
+	|   `-- time.h 
+	`-- un.h 
+
+The functions and header files provide standard BSD Socket Library
+functionality, please refer to the Unix documentation for these
+functions (or 'manpages.txt').
+
+The functions will set errno as appropriate.
+
+
+(c) Jonathan Hudson 1998 <jrhudson@bigfoot.com>
+
