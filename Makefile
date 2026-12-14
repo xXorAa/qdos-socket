@@ -31,12 +31,13 @@ SRC = 	accept.c bind.c connect.c gethostbyaddr.c gethostbyname.c \
 	inet_ntoa.c listen.c recv.c recvfrom.c send.c \
 	sendto.c setsockopt.c shutdown.c socket.c inet_aton.c \
 	select.c ioctl.c sock_fcntl.c  miscdb.c \
-	getdomainname.c  libsocket.x ipstub.m4
+	getdomainname.c  libsocket.s.in ipstub.m4
 
 
 XTRA = iptraps.h qsockets.h Makefile include test README QLip.txt manpages.txt
 
 CFLAGS = -O
+AS68 ?= as68
 
 LIBSOCKET = libsocket.a
 VERS := $(shell perl -nae '/VERSION\s+\"(.*?)\"/ && print $$1,"\n";' qsockets.h)
@@ -50,16 +51,16 @@ $(LIBSOCKET): $(OBJS)
 
 lib:	$(LIBSOCKET)
 
-ipstub.x : ipstub.m4
-	m4 ipstub.m4 >ipstub.x
+ipstub.s : ipstub.m4
+	m4 ipstub.m4 >ipstub.s
 
-ipstub.o : ipstub.x
-	$(CC) -c -o ipstub.o ipstub.x
-	rm -f ipstub.x
+ipstub.o : ipstub.s
+	$(AS68) ipstub.s -o ipstub.o
+	rm -f ipstub.s
 
-libsocket.o :  libsocket.x
-	sed -e 's/VERSION/$(LIBVERS)/' >libsocket.s libsocket.x
-	$(CC) -c -o libsocket.o libsocket.s
+libsocket.o :  libsocket.s.in
+	sed -e 's/VERSION/$(LIBVERS)/' >libsocket.s libsocket.s.in
+	$(AS68) libsocket.s -o libsocket.o
 	mv $@ $@.x
 	scom $@.x $@ $(LIBVERS)
 	rm -f $@.x libsocket.s

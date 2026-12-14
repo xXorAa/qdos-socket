@@ -75,11 +75,11 @@ struct ipq {
  * Note: ipf_next must be at same offset as ipq_next above
  */
 struct	ipasfrag {
-#if BYTE_ORDER == LITTLE_ENDIAN 
+/* QDOS uses big-endian layout when no byte-order macros are supplied. */
+#if defined(BYTE_ORDER) && defined(LITTLE_ENDIAN) && BYTE_ORDER == LITTLE_ENDIAN
 	u_char	ip_hl:4;
 	u_char	ip_v:4;
-#endif
-#if BYTE_ORDER == BIG_ENDIAN 
+#else
 	u_char	ip_v:4;
 	u_char	ip_hl:4;
 #endif

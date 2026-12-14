@@ -51,11 +51,11 @@ struct tcphdr {
 	u_short	th_dport;		/* destination port */
 	tcp_seq	th_seq;			/* sequence number */
 	tcp_seq	th_ack;			/* acknowledgement number */
-#if BYTE_ORDER == LITTLE_ENDIAN 
+/* QDOS uses big-endian layout when no byte-order macros are supplied. */
+#if defined(BYTE_ORDER) && defined(LITTLE_ENDIAN) && BYTE_ORDER == LITTLE_ENDIAN
 	u_char	th_x2:4;		/* (unused) */
 	u_char	th_off:4;		/* data offset */
-#endif
-#if BYTE_ORDER == BIG_ENDIAN 
+#else
 	u_char	th_off:4;		/* data offset */
 	u_char	th_x2:4;		/* (unused) */
 #endif

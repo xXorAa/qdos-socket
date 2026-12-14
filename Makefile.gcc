@@ -1,0 +1,72 @@
+# Unix cross-build of Jonathan Hudson's freely distributable socket c68 library.
+# This file may be distributed under the same terms as c68.
+
+ifneq ($(filter default undefined,$(origin CC)),)
+CC = qdos-gcc
+endif
+AS68 ?= as68
+ifneq ($(filter default undefined,$(origin AR)),)
+AR = m68k-unknown-qdos-ar
+endif
+ifneq ($(filter default undefined,$(origin ARFLAGS)),)
+ARFLAGS = --target=elf32-m68k rcs
+endif
+CFLAGS ?= -O
+PREFIX ?= /usr/local/qdos
+LIBDIR ?= $(PREFIX)/share/qdos/lib
+INCLUDEDIR ?= $(PREFIX)/share/qdos/include
+BUILD_DIR ?= build-unix
+INSTALL ?= install
+
+# Match the shipped library. ipstub.m4 is absent from the distribution.
+SOURCES = accept.c bind.c connect.c gethostbyaddr.c gethostbyname.c \
+          gethostname.c getnetbyaddr.c getnetbyname.c getpeername.c \
+          getprotobyname.c getprotobynumber.c getservbyname.c \
+          getservbyport.c getsockname.c getsockopt.c inet_addr.c \
+          inet_lnaof.c inet_makeaddr.c inet_netof.c inet_network.c \
+          inet_ntoa.c listen.c recv.c recvfrom.c send.c sendto.c \
+          setsockopt.c shutdown.c socket.c inet_aton.c select.c \
+          ioctl.c sock_fcntl.c miscdb.c getdomainname.c
+
+OBJECTS = $(SOURCES:.c=.o)
+VERSION_OBJECT = $(BUILD_DIR)/libsocket.o
+LIBSOCKET = $(BUILD_DIR)/libsocket.a
+PUBLIC_HEADERS = $(wildcard include/*.h include/*/*.h)
+HEADERS = qsockets.h iptraps.h $(PUBLIC_HEADERS)
+VERSION = $(shell sed -n 's/^#[[:space:]]*define VERSION "\([^"]*\)".*/\1/p' qsockets.h)
+
+.PHONY: all lib install clean
+.DELETE_ON_ERROR:
+
+all: $(LIBSOCKET)
+lib: $(LIBSOCKET)
+
+$(BUILD_DIR):
+	mkdir -p "$@"
+
+$(BUILD_DIR)/%.o: %.c $(HEADERS) | $(BUILD_DIR)
+	$(CC) -Iinclude $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/libsocket.s: libsocket.s.in qsockets.h | $(BUILD_DIR)
+	sed 's/VERSION/"BSD Socket Library $(VERSION)"/' $< > $@
+
+$(VERSION_OBJECT): $(BUILD_DIR)/libsocket.s
+	$(AS68) $< -o $@
+
+$(LIBSOCKET): $(VERSION_OBJECT) $(addprefix $(BUILD_DIR)/,$(OBJECTS))
+	$(RM) -f "$@"
+	$(AR) $(ARFLAGS) "$@" $(VERSION_OBJECT) $(addprefix $(BUILD_DIR)/,$(OBJECTS))
+
+install: $(LIBSOCKET) $(PUBLIC_HEADERS)
+	$(INSTALL) -d "$(DESTDIR)$(LIBDIR)"
+	$(INSTALL) -m 644 "$<" "$(DESTDIR)$(LIBDIR)/libsocket.a"
+	set -e; for header in $(patsubst include/%,%,$(PUBLIC_HEADERS)); do \
+		$(INSTALL) -d "$(DESTDIR)$(INCLUDEDIR)/$$(dirname "$$header")"; \
+		$(INSTALL) -m 644 "include/$$header" "$(DESTDIR)$(INCLUDEDIR)/$$header"; \
+	done
+	# The legacy examples include this header as <sys/un.h>.
+	$(INSTALL) -m 644 include/un.h "$(DESTDIR)$(INCLUDEDIR)/sys/un.h"
+
+clean:
+	$(RM) $(addprefix $(BUILD_DIR)/,$(OBJECTS)) $(VERSION_OBJECT) \
+		$(BUILD_DIR)/libsocket.s $(LIBSOCKET) $(LIBSOCKET).tmp
