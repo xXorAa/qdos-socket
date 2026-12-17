@@ -22,7 +22,7 @@ struct protoent *getprotobyname(const char *name)
         in.A1 = (addreg_t)name;
         in.A2 = (addreg_t)h;    
         res = neterrno(in.A0, qdos3(&in, &out));
-        ptr = (res < 0) ? NULL : h;
+        ptr = (res < 0) ? NULL : (struct protoent *)h;
         io_close(ch);
     }
     else

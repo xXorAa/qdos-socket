@@ -23,7 +23,7 @@ struct hostent  *gethostbyname(const char *name)
         in.A1 = (addreg_t)name;
         in.A2 = (addreg_t)h;    
         res = neterrno(in.A0, qdos3(&in, &out));
-        ptr = (res < 0) ? NULL : h;
+        ptr = (res < 0) ? NULL : (struct hostent *)h;
         io_close(ch);
     }
     if(ptr == NULL) errno = EINVAL;

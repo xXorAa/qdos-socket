@@ -22,7 +22,7 @@ struct servent  *getservbyport(int port, const char *proto)
         in.A2 = (addreg_t)h;    
         in.A3 = (addreg_t)proto;
         res = neterrno(in.A0, qdos3(&in, &out));
-        ptr = (res < 0) ? NULL : h;
+        ptr = (res < 0) ? NULL : (struct servent *)h;
         io_close(ch);
     }
     else

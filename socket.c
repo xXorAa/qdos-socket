@@ -26,7 +26,7 @@ int neterrno(addreg_t ch, int res)
 }
 
 
-int _socket_fd(int ch, char *dev)
+int _socket_fd(int ch, const char *dev)
 {
     struct UFB *uptr;
     int fd = -1;
@@ -37,7 +37,7 @@ int _socket_fd(int ch, char *dev)
     {
         uptr = &_ufbs[fd];
         ufbflags = UFB_OP;          /* Preset open status bit */
-        uptr->ufbnam = strdup(dev);
+        uptr->ufbnam = strdup((char *)dev);
         uptr->ufbfh = uptr->ufbfh1 = ch; /* c68 libc does some wierd things
                                             for D_SOCKET devices !! */
         uptr->ufbtyp = D_SOCKET;

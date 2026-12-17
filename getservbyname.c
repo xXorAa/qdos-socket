@@ -23,7 +23,7 @@ struct servent  *getservbyname(const char *name, const char *proto)
         in.A1 = (addreg_t)name;
         in.A2 = (addreg_t)buf;    
         res = neterrno(in.A0, qdos3(&in, &out));
-        ptr = (res < 0) ? NULL : buf;
+        ptr = (res < 0) ? NULL : (struct servent *)buf;
         io_close(ch);
     }
     else
